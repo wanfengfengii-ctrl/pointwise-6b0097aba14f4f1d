@@ -49,6 +49,7 @@ class UploadEnvelope:
     cells: tuple[str, ...]
     color: str | None
     targets: dict[str, PaintOrigin | None]
+    fragments: dict[str, str] = None
 
     def as_dict(self):
         doc = {**self.key.as_dict(), 'kind': self.kind, 'cells': list(self.cells)}
@@ -56,11 +57,28 @@ class UploadEnvelope:
             doc['color'] = self.color
         else:
             doc['targets'] = targets_document(self.targets)
+            if self.fragments:
+                doc['fragments'] = dict(self.fragments)
         return doc
 
 
 def targets_document(targets):
     return {cell: None if origin is None else origin.as_dict() for cell, origin in targets.items()}
+
+
+def _read_fragments(value, cells):
+    if value is None:
+        return {}
+    if not isinstance(value, dict):
+        raise BusinessError('invalid_fields')
+    fragments = {}
+    for cell, fragment_id in value.items():
+        if not isinstance(cell, str) or not cell or cell != cell.strip():
+            raise BusinessError('invalid_identifier')
+        if not isinstance(fragment_id, str) or not fragment_id or fragment_id != fragment_id.strip():
+            raise BusinessError('invalid_fragment', 400)
+        fragments[cell] = fragment_id
+    return fragments
 
 
 def _read_origin(value):
@@ -80,7 +98,11 @@ def parse_upload(data):
     if kind == 'paint':
         require_fields(data, *base_fields, 'color')
     elif kind == 'erase':
-        require_fields(data, *base_fields, 'targets')
+        required = set(base_fields + ('targets',))
+        if not isinstance(data, dict) or not required.issubset(data):
+            raise BusinessError('invalid_fields')
+        if set(data) - required - {'fragments'}:
+            raise BusinessError('invalid_fields')
     else:
         raise BusinessError('invalid_kind')
     key = read_key(data)
@@ -90,10 +112,11 @@ def parse_upload(data):
     if kind == 'paint':
         if not isinstance(data['color'], str):
             raise BusinessError('invalid_color')
-        return UploadEnvelope(key, kind, cells, data['color'], {})
+        return UploadEnvelope(key, kind, cells, data['color'], {}, {})
     require_fields(data['targets'], *cells)
     targets = {cell: _read_origin(data['targets'][cell]) for cell in cells}
-    return UploadEnvelope(key, kind, cells, None, targets)
+    fragments = _read_fragments(data.get('fragments'), cells)
+    return UploadEnvelope(key, kind, cells, None, targets, fragments)
 
 
 def upload_fingerprint(upload):

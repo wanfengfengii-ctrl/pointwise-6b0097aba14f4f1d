@@ -3,11 +3,12 @@ from composition.layers import load_layers
 
 
 def visible_layer_stacks(db, round_id, layout):
-    masks = list_active_masks(db, round_id)
+    masked_fragments = list_active_masks(db, round_id)
     stacks = {cell: [] for cell in layout.cells}
     for layer in load_layers(db, round_id):
-        if (layer.cell, layer.origin) not in masks:
-            stacks[layer.cell].append(layer)
+        if layer.fragment_id in masked_fragments:
+            continue
+        stacks[layer.cell].append(layer)
     return {cell: tuple(layers) for cell, layers in stacks.items()}
 
 

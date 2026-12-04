@@ -39,12 +39,13 @@ POST 使用 `Content-Type: application/json` 和对象正文。GET 使用表中�
 | `GET /sync/receipt` | `round`、`station`、`id` | 已存原执或待核记录 |
 | `GET /wall/current` | `round` | 当前正式 `revision` 和 `cells` |
 | `POST /wall/retract` | `round`、撤擦 `id`、目标 `target` 对象含 `round`、`station`、`id` | 原撤擦回执及它产生的正式修订 |
+| `POST /wall/transplant` | `round`、轮内请求号 `id`、正式 `revision`、工作站来源 `stroke`、起格 `from`、落格 `to` | 移贴回执（含原笔 `stroke`、稳定 `fragment`、起格、落格与新正式修订）；字段与口径见 TRANSPLANT.md |
 | `POST /exhibit/seal` | `round`、请求 `id`、正式 `revision` | `sample` 和原正式修订 |
 | `GET /exhibit/retrieve` | `sample` | 原正式修订、有序 `cells` 和 `provenance` |
 
-`kind` 取 `paint` 或 `erase`。交件保留轮次、站号、原号、类别和格区。画笔交件含 `color`。擦笔交件含 `targets`，为每个选中格提供来源或 `null`。上传时把 `payload` 原样放进外层请求，外层 `round` 必须与交件轮次相同。正式原执带 `status: accepted` 和该次 `revision`，擦笔原执还包含逐格实际归属。查看待核记录也返回 HTTP 202，待核响应没有正式修订。印样来源摘要使用正式修订及有序印格的紧凑 UTF-8 JSON 的 SHA-256，键排序，印格顺序保持。印样中的原笔来源随格画一并复领。
+`kind` 取 `paint` 或 `erase`。交件保留轮次、站号、原号、类别和格区。画笔交件含 `color`。擦笔交件含 `targets`，为每个选中格提供来源或 `null`；需要区分同原笔的不同片段（典型为移贴后同格两片）时可另带以所见格为键的 `fragments` 稳定片段标识，新成功原执在相应情况下原样补回 `fragments`。移贴把已入墙画笔在起格的一片移到落格顶层，保留原笔出处与片段身份，已生效遮盖随片移动；每轮只办成一次，同号同参复领同一回执，详见 TRANSPLANT.md。上传时把 `payload` 原样放进外层请求，外层 `round` 必须与交件轮次相同。正式原执带 `status: accepted` 和该次 `revision`，擦笔原执还包含逐格实际归属。查看待核记录也返回 HTTP 202，待核响应没有正式修订。印样来源摘要使用正式修订及有序印格的紧凑 UTF-8 JSON 的 SHA-256，键排序，印格顺序保持。印样中的原笔来源随格画一并复领。
 
-非法格区、色号、来源及非正式修订返回 HTTP 400。未知轮次、修订、原号或样号返回 HTTP 404。同号异参、撤待核擦笔、用新撤擦号再次撤回同一擦笔返回 HTTP 409。错误对象的 `error` 字段给出业务错误码。每次拒绝保全已有画面、原件、原执及封存件。
+非法格区、色号、来源及非正式修订返回 HTTP 400。未知轮次、修订、原号、格或样号返回 HTTP 404。同号异参、撤待核擦笔、用新撤擦号再次撤回同一擦笔、移贴同轮另号再移或修订过期、选片不合资格返回 HTTP 409。错误对象的 `error` 字段给出业务错误码。每次拒绝保全已有画面、原件、原执及封存件。移贴的字段、回执与全馆统一的擦笔口径见 TRANSPLANT.md。
 
 例如，启动后可从样例开轮并读取正式墙面。
 

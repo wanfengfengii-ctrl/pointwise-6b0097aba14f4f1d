@@ -1,4 +1,4 @@
-from composition.erasures import record_erasure, resolve_targets
+from composition.erasures import record_erasure, resolve_erase
 from composition.layers import append_paint_layers, make_station_origin
 from composition.revisions import next_revision, publish_revision
 from intake.identity import UploadKey, checked_id, parse_upload, targets_document, upload_fingerprint
@@ -21,13 +21,28 @@ def _apply_paint(db, upload):
     return {'color': color, 'origin': origin.as_dict()}
 
 
-def _missing_originals(db, upload):
-    missing = resolve_targets(db, upload.key, upload.targets)
+def _guard_missing_originals(db, missing):
     for origin in set(missing.values()):
         original_key = UploadKey(origin.round_id, origin.station, origin.name)
         if get_accepted_receipt(db, original_key) is not None or get_pending(db, original_key) is not None:
             raise BusinessError('invalid_target')
-    return missing
+
+
+def _receipt_fragments(upload, resolution):
+    """Fragment supplement for the accepted original receipt.
+
+    Explicit ``fragments`` are echoed as witnessed.  A legacy submission that
+    first processes a transplant-moved fragment follows the published
+    follow-the-fragment policy and keeps the witnessed cell -> fragment link
+    in its new receipt.  Ordinary legacy submissions keep the original
+    receipt shape.
+    """
+    if upload.fragments:
+        return dict(upload.fragments)
+    if resolution.followed:
+        return {cell: resolution.refs[cell] for cell in upload.cells
+                if cell in resolution.refs}
+    return None
 
 
 def submit_upload(db, round_id, payload):
@@ -48,13 +63,17 @@ def submit_upload(db, round_id, payload):
         if upload.kind == 'paint':
             details = _apply_paint(db, upload)
         else:
-            missing = _missing_originals(db, upload)
-            if missing:
-                pending = PendingUpload(key, fingerprint, missing)
+            resolution = resolve_erase(db, key, upload.targets, upload.fragments)
+            if resolution.missing:
+                _guard_missing_originals(db, resolution.missing)
+                pending = PendingUpload(key, fingerprint, resolution.missing)
                 save_pending(db, pending)
                 return pending.as_dict()
-            record_erasure(db, key, upload.targets)
+            record_erasure(db, key, upload.targets, resolution.refs)
             details = {'targets': targets_document(upload.targets)}
+            fragments_document = _receipt_fragments(upload, resolution)
+            if fragments_document:
+                details['fragments'] = fragments_document
         release = publish_revision(db, round_id)
         document = {'status': 'accepted', **key.as_dict(), 'kind': upload.kind,
                     'cells': list(upload.cells), 'revision': release.revision, **details}

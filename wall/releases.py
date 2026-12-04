@@ -45,7 +45,8 @@ def install_release_store(db):
 def store_release(db, release):
     ordered_stacks = []
     for cell in release.layout.cells:
-        layers = [[layer.color, layer.origin.as_dict()] for layer in release.stacks[cell]]
+        layers = [[layer.color, layer.origin.as_dict(), layer.fragment_id]
+                  for layer in release.stacks[cell]]
         ordered_stacks.append([cell, layers])
     db.execute('INSERT INTO wall_releases (round_id, sequence, stacks) VALUES (?, ?, ?)',
                (release.round_id, release.sequence, canonical_json(ordered_stacks)))
@@ -59,9 +60,12 @@ def get_release(db, ref, expected_round=None):
                      (round_id, seq)).fetchone()
     if row is None:
         raise BusinessError('revision_not_found', 404)
-    stacks = {
-        cell: tuple(PaintLayer(cell, color, PaintOrigin.from_dict(origin))
-                    for color, origin in layers)
-        for cell, layers in json.loads(row[0])
-    }
+    stacks = {}
+    for cell, layers in json.loads(row[0]):
+        parsed = []
+        for entry in layers:
+            color, origin_data = entry[0], entry[1]
+            fragment_id = entry[2] if len(entry) > 2 else None
+            parsed.append(PaintLayer(cell, color, PaintOrigin.from_dict(origin_data), fragment_id))
+        stacks[cell] = tuple(parsed)
     return WallRelease(round_id, seq, CellLayout(tuple(stacks)), stacks)

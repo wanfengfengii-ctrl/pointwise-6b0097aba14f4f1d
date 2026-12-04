@@ -24,11 +24,13 @@ from station.view import render_station_view
 from wall.layout import install_layout_store
 from wall.releases import install_release_store
 from wall.rounds import install_round_store, open_round
+from wall.transplant import install_transplant_store, transplant_wall
 
 
 def initialize_database(path):
     installers = (install_round_store, install_layout_store, install_release_store,
                   install_layer_store, install_erase_store, install_revision_store,
+                  install_transplant_store,
                   install_station_store, install_pending_store, install_receipt_store,
                   install_retraction_store, install_snapshot_store, install_seal_store)
     with closing(open_database(path)) as db, write_transaction(db):
@@ -60,6 +62,9 @@ def _dispatch_write(db, path, data):
         require_fields(data, 'round', 'id', 'target')
         target = read_key(require_fields(data['target'], 'round', 'station', 'id'))
         return retract_erasure(db, data['round'], data['id'], target)
+    if path == '/wall/transplant':
+        require_fields(data, 'round', 'id', 'revision', 'stroke', 'from', 'to')
+        return transplant_wall(db, data)
     if path == '/exhibit/seal':
         require_fields(data, 'round', 'id', 'revision')
         return seal_exhibit(db, data['round'], data['id'], data['revision'])
